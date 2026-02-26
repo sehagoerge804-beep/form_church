@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>استمارة بيانات الكنيسة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f0f2f5; }
+        #map { height: 300px; width: 100%; border-radius: 12px; margin-top: 10px; z-index: 1; }
+        .form-card { background: white; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-2xl mx-auto form-card p-6">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-blue-900">استمارة بيانات العائلة</h1>
+            <p class="text-gray-500 mt-2">برجاء ملء البيانات بدقة لخدمتكم بشكل أفضل</p>
+        </header>
+
+        <form id="churchForm" class="space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700">الاسم الكامل</label>
+                    <input type="text" id="fullName" required class="w-full mt-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700">رقم الهاتف</label>
+                    <input type="tel" id="phone" required class="w-full mt-1 p-3 border border-gray-300 rounded-lg outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700">أب الاعتراف</label>
+                    <input type="text" id="confessor" class="w-full mt-1 p-3 border border-gray-300 rounded-lg outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700">الحالة (متزوج او اعزب)</label>
+                    <input type="text" id="status" class="w-full mt-1 p-3 border border-gray-300 rounded-lg outline-none">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm font-semibold text-gray-700">أمراض مزمنة (إن وجد)</label>
+                <textarea id="diseases" rows="2" class="w-full mt-1 p-3 border border-gray-300 rounded-lg outline-none" placeholder="اكتب هنا إذا كان هناك أي حالة صحية خاصة"></textarea>
+            </div>
+
+            <div class="border-t pt-6">
+                <label class="block text-sm font-semibold text-gray-700">العنوان بالتفصيل</label>
+                <input type="text" id="address" required class="w-full mt-1 p-3 border border-gray-300 rounded-lg outline-none mb-4" placeholder="اسم الشارع، رقم العمارة، الدور">
+                
+                <label class="block text-sm font-semibold text-gray-700 text-blue-800">حدد موقع منزلك على الخريطة (مثل أمازون) 📍</label>
+                <p class="text-xs text-gray-500 mb-2 italic">حرك الدبوس الأحمر ليقف فوق منزلك بالظبط</p>
+                <div id="map"></div>
+                <input type="hidden" id="lat"><input type="hidden" id="lng">
+            </div>
+
+            <div id="familySection" class="border-t pt-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold text-gray-800">أفراد العائلة</h3>
+                    <button type="button" onclick="addMember()" class="bg-blue-100 text-blue-700 px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-200 transition">+ إضافة فرد</button>
+                </div>
+                <div id="membersContainer" class="space-y-3">
+                    </div>
+            </div>
+
+            <button type="submit" class="w-full bg-green-600 text-white py-4 rounded-xl font-bold text-xl shadow-lg hover:bg-green-700 transform hover:scale-[1.01] transition-all">
+                حفظ وإرسال البيانات ✅
+            </button>
+        </form>
+    </div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // 1. تشغيل الخريطة
+    let map = L.map('map').setView([30.0444, 31.2357], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    let marker = L.marker([30.0444, 31.2357], {draggable: true}).addTo(map);
+
+    function updateCoords(lat, lng) {
+        document.getElementById('lat').value = lat;
+        document.getElementById('lng').value = lng;
+    }
+
+    // 2. تجميع البيانات لما تدوس "حفظ"
+    document.getElementById('churchForm').onsubmit = async function(e) {
+        e.preventDefault(); // بيمنع الصفحة إنها تعمل Refresh وتضيع البيانات
+
+        const formData = {
+            fullName: document.getElementById('fullName').value,
+            phone: document.getElementById('phone').value,
+            confessor: document.getElementById('confessor').value,
+            status: document.getElementById('status').value,
+            diseases: document.getElementById('diseases').value,
+            address: document.getElementById('address').value,
+            lat: document.getElementById('lat').value,
+            lng: document.getElementById('lng').value,
+            familyMembers: [] // حالياً فاضي للتبسيط
+        };
+
+        // 3. إرسال البيانات للمواسير (save_data.php)
+        try {
+            const response = await fetch('save_data.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData)
+            });
+
+            const result = await response.json();
+
+            if (result.status === 'success') {
+                alert("مبروك! البيانات وصلت المخزن بنجاح ✅");
+                window.location.href = "admin.php"; // هيوديك لصفحة العرض فوراً
+            } else {
+                alert("فيه مشكلة في المخزن: " + result.message);
+            }
+        } catch (error) {
+            alert("المواسير مش واصلة! تأكد إن اسم الملف save_data.php صح");
+        }
+    };
+</script>
+</body>
+</html>
